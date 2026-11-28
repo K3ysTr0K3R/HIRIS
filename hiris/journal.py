@@ -1,11 +1,9 @@
 import json
 import time
 import logging
-
 from pathlib import Path
 
 log = logging.getLogger(__name__)
-
 
 class Journal:
     def __init__(self, path: Path) -> None:

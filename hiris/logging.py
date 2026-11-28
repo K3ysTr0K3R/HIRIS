@@ -1,12 +1,10 @@
 import sys
 import json
 import logging
-
 from typing import Any
 from datetime import datetime, timezone
 
 _std_attrs = {"name", "msg", "args", "levelname", "levelno", "pathname", "filename", "module", "exc_info", "exc_text", "stack_info", "lineno", "funcName", "created", "msecs", "relativeCreated", "thread", "threadName", "processName", "process", "message", "asctime", "taskName"}
-
 
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
@@ -22,7 +20,6 @@ class JsonFormatter(logging.Formatter):
         if record.exc_info:
             payload["exception"] = self.formatException(record.exc_info)
         return json.dumps(payload, default=str)
-
 
 def configure_logging(verbose: int = 0) -> None:
     handler = logging.StreamHandler(sys.stderr)

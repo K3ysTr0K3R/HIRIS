@@ -1,5 +1,4 @@
 import time
-
 from ..config import Config
 from .shells import _norm_ip
 from dataclasses import dataclass
@@ -9,7 +8,6 @@ from ..models import Finding, Process, Severity
 
 brute_ids = frozenset({"auth_bruteforce", "ssh_bruteforce"})
 descendant_depth = 3
-
 
 @dataclass
 class BruteRecord:
@@ -21,9 +19,7 @@ class BruteRecord:
     last_seen: float
     attempts: int
 
-
 def record_bruteforce(findings: list[Finding], brute: dict[tuple[str, int], BruteRecord]) -> None:
-
     now = time.monotonic()
     for f in findings:
         if f.id not in brute_ids:
@@ -43,12 +39,10 @@ def record_bruteforce(findings: list[Finding], brute: dict[tuple[str, int], Brut
                 if isinstance(attempts, int):
                     rec.attempts = max(rec.attempts, attempts)
 
-
 def expire(brute: dict[tuple[str, int], BruteRecord], window_sec: float) -> None:
     now = time.monotonic()
     for key in [k for k, r in brute.items() if now - r.last_seen > window_sec]:
         del brute[key]
-
 
 def _port_of(f: Finding) -> int | None:
     port = f.evidence.get("port")
@@ -59,16 +53,13 @@ def _port_of(f: Finding) -> int | None:
     except (TypeError, ValueError):
         return None
 
-
 def _children(procs: Mapping[int, Process]) -> dict[int, list[int]]:
     out: dict[int, list[int]] = {}
     for pid, p in procs.items():
         out.setdefault(p.ppid, []).append(pid)
     return out
 
-
 def _targets(holder: Process, procs: Mapping[int, Process], kids: dict[int, list[int]]) -> list[int]:
-
     if not is_protected_comm(holder.comm):
         return [holder.pid]
     out: list[int] = []
@@ -87,7 +78,6 @@ def _targets(holder: Process, procs: Mapping[int, Process], kids: dict[int, list
                     nxt.append(c)
         frontier = nxt
     return out
-
 
 def detect(brute: Mapping[tuple[str, int], BruteRecord], procs: Mapping[int, Process], cfg: Config) -> list[Finding]:
     if not brute:

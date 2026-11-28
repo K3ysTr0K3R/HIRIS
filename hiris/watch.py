@@ -2,7 +2,6 @@ import os
 import time
 import signal
 import logging
-
 from pathlib import Path
 from .config import Config
 from datetime import datetime
@@ -18,9 +17,7 @@ from .models import Finding, Process, Severity
 log = logging.getLogger(__name__)
 
 persistence_watch_dirs = ["/etc/cron.d", "/etc/cron.hourly", "/etc/cron.daily", "/etc/cron.weekly", "/etc/cron.monthly", "/var/spool/cron", "/var/spool/cron/crontabs", "/etc/systemd/system", "/root/.ssh", "/etc"]
-
 auto_respond_ids = {"interactive_socket", "reverse_shell", "ld_preload", "hidden_process", "hidden_parent", "deleted_exe", "hidden_module", "execve_suspicious_path", "execve_shell_from_parent", "execve_web_spawn", "ssh_bruteforce", "auth_bruteforce", "shell_socket_stdio", "shell_parent_socket", "shell_web_parent", "shell_ssh_no_pty", "implant_socket", "shell_implant_parent", "shell_db_parent", "bruteforce_then_session", "memfd_exec", "memfd_mapped_exec", "anon_exec_socket"}
-
 
 @dataclass
 class WatchState:
@@ -30,12 +27,9 @@ class WatchState:
     seen_events: int = 0
     total_findings: int = 0
     total_frozen: int = 0
-
     reported: set[tuple[str, tuple[tuple[int, int], ...]]] = field(default_factory=set)
     last_sweep: float = 0.0
-
     brute: dict[tuple[str, int], BruteRecord] = field(default_factory=dict)
-
 
 class WatchDaemon:
     def __init__(self, cfg: Config, *, interval: float = 2.0, auto_respond: bool = False, break_glass: bool = False, kill: bool = False, max_runtime: float | None = None, network: bool = False, rules_path: str | None = None, interface: str = "any", sweep_interval: float = 60.0) -> None:
@@ -110,7 +104,6 @@ class WatchDaemon:
         return findings
 
     def _poll_procs(self, full: bool = False) -> list[Finding]:
-
         current = snapshot()
         new_pids = set(current) - set(self.state.last_procs)
         if new_pids:
@@ -125,7 +118,6 @@ class WatchDaemon:
 
         if targets:
             from .detectors import artifacts, memory, network, shells
-
             sub = {pid: current[pid] for pid in targets if pid in current}
             detectors = (("network", lambda s: network.detect(s, self.cfg)), ("artifacts", lambda s: artifacts.detect(s, self.cfg)), ("shells", lambda s: shells.detect(s, self.cfg, all_procs=current)), ("memory", lambda s: memory.detect(s, self.cfg)))
             for name, fn in detectors:
@@ -135,14 +127,12 @@ class WatchDaemon:
                     log.exception("detector failed in watcher", extra={"detector": name})
 
         from .detectors import log_rules
-
         try:
             findings += log_rules.detect(current, self.cfg, self.state.log_cursor)
         except Exception:
             log.exception("log detector failed")
 
         from .detectors import correlate
-
         try:
             correlate.record_bruteforce(findings, self.state.brute)
             correlate.expire(self.state.brute, self.cfg.correlation_window_sec)
@@ -157,7 +147,6 @@ class WatchDaemon:
         for f in findings:
             ip_key = f.remotes[0] if f.remotes else ""
             key = f"{f.id}:{ip_key}:{','.join(map(str, f.pids))}"
-
             last = self.state.last_fire.get(key)
             if last is not None and now - last < 30:
                 continue
@@ -166,7 +155,6 @@ class WatchDaemon:
         return coalesced
 
     def _drop_already_reported(self, findings: list[Finding], current: dict[int, Process]) -> list[Finding]:
-
         out: list[Finding] = []
         for f in findings:
             if not f.pids:
@@ -189,7 +177,6 @@ class WatchDaemon:
 
     def _start_network_thread(self) -> None:
         import threading
-
         from .detectors.network_ids import detect_packets
         from .network.rules import load_rules
         from .network.source import capture
@@ -232,9 +219,7 @@ class WatchDaemon:
         deadline = time.monotonic() + self.max_runtime if self.max_runtime else None
         signal.signal(signal.SIGINT, lambda *_: setattr(self, "_running", False))
         signal.signal(signal.SIGTERM, lambda *_: setattr(self, "_running", False))
-
         self.state.last_procs = snapshot()
-
         self.state.log_cursor.journal_watermark = datetime.now()
         try:
             paths = [Path(self.cfg.auth_log_path)]
@@ -284,7 +269,6 @@ class WatchDaemon:
             findings: list[Finding] = []
             findings += self._drain_inotify()
             now = time.monotonic()
-
             full = self.state.last_sweep == 0.0 or (self.sweep_interval > 0 and now - self.state.last_sweep >= self.sweep_interval)
             try:
                 findings += self._poll_procs(full=full)

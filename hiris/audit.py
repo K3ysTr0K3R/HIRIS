@@ -2,7 +2,6 @@ import os
 import re
 import time
 import logging
-
 from pathlib import Path
 from typing import Iterator
 from dataclasses import dataclass, field
@@ -15,7 +14,6 @@ _type_re = re.compile(r"\btype=(\w+)")
 _key_re = re.compile(r"msg=audit\(([^)]+)\)")
 _kv_re = re.compile(r'(\w+)=("([^"]*)"|(\S+))')
 _hex_re = re.compile(r"^[0-9A-Fa-f]+$")
-
 
 @dataclass(frozen=True)
 class ExecEvent:
@@ -31,12 +29,10 @@ class ExecEvent:
     def to_dict(self) -> dict:
         return {"ts": self.ts, "pid": self.pid, "ppid": self.ppid, "uid": self.uid, "comm": self.comm, "exe": self.exe, "argv": list(self.argv), "cwd": self.cwd}
 
-
 @dataclass
 class _Field:
     value: str
     quoted: bool
-
 
 def _parse_fields(line: str) -> dict[str, _Field]:
     out: dict[str, _Field] = {}
@@ -47,7 +43,6 @@ def _parse_fields(line: str) -> dict[str, _Field]:
         elif m.group(4) is not None:
             out[k] = _Field(m.group(4), quoted=False)
     return out
-
 
 def _decode_value(f: _Field | None) -> str:
     if f is None:
@@ -62,7 +57,6 @@ def _decode_value(f: _Field | None) -> str:
             return v
     return v
 
-
 def _int_field(f: _Field | None) -> int:
     if f is None or f.quoted:
         return 0
@@ -70,7 +64,6 @@ def _int_field(f: _Field | None) -> int:
         return int(f.value, 10)
     except ValueError:
         return 0
-
 
 @dataclass
 class _Pending:
@@ -80,7 +73,6 @@ class _Pending:
     cwd_seen: bool = False
     first_seen: float = field(default_factory=time.monotonic)
 
-
 class AuditStream:
     def __init__(self, max_pending: int = 256, expiry_sec: float = 5.0) -> None:
         self._pending: dict[str, _Pending] = {}
@@ -88,7 +80,6 @@ class AuditStream:
         self._expiry_sec = expiry_sec
 
     def feed(self, line: str) -> ExecEvent | None:
-
         evicted = self._evict()
         if evicted:
             return evicted
@@ -155,14 +146,10 @@ class AuditStream:
             self._pending.pop(next(iter(self._pending)), None)
         return out
 
-
 def parse_execve(line: str) -> ExecEvent | None:
-
     return AuditStream().feed(line)
 
-
 def tail(path: Path = audit_log, poll: float = 0.5) -> Iterator[ExecEvent]:
-
     if not path.is_file():
         log.warning("audit log not found; audit IPS disabled", extra={"path": str(path)})
         return

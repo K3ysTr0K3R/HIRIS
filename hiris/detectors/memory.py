@@ -1,5 +1,4 @@
 import os
-
 from .. import procfs
 from pathlib import Path
 from ..config import Config
@@ -9,23 +8,17 @@ from .shells import _norm_ip, _remote_sockets
 from ..models import Finding, Process, Severity
 
 proc_root = Path("/proc")
-
 jit_comms = ("java", "node", "bun", "deno", "firefox", "Web Content", "Isolated Web", "WebExtensions", "Socket Process", "RDD Process", "Utility Process", "Privileged Cont", "thunderbird", "chrome", "chromium", "brave", "opera", "msedge", "code", "electron", "slack", "discord", "teams", "signal", "qemu", "dotnet", "mono", "ruby", "luajit", "pypy", "php", "gjs", "gnome-shell", "Xorg", "Xwayland", "burpsuite", "BurpSuite")
-
 safe_memfd = ("libffi", "doublemapper", "jit", "JIT", "v8")
-
 safe_memfd_exe = ("runc_cloned", "crun", "youki")
-
 anon_exec_min_bytes = 64 * 1024
 anon_exec_max_bytes = 32 * 1024 * 1024
-
 
 @dataclass
 class _MapStats:
     anon_exec_bytes: int = 0
     anon_exec_rwx: bool = False
     memfd_exec: list[str] | None = None
-
 
 def _scan_maps(pid: int) -> _MapStats:
     st = _MapStats(memfd_exec=[])
@@ -48,16 +41,13 @@ def _scan_maps(pid: int) -> _MapStats:
                 st.anon_exec_rwx = True
     return st
 
-
 def _base(proc: Process, extra: dict[str, object]) -> dict[str, object]:
     return {"comm": proc.comm, "exe": proc.exe, "cmdline": proc.cmdline[:200], "uid": proc.uid, "ppid": proc.ppid, **extra}
-
 
 def detect(procs: Mapping[int, Process], cfg: Config) -> list[Finding]:
     own = os.getpid()
     allow = jit_comms + tuple(cfg.memory_allow_comms)
     findings: list[Finding] = []
-
     for pid, proc in procs.items():
         if pid == own or pid <= 2:
             continue

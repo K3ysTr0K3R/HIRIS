@@ -4,7 +4,6 @@ import json
 import time
 import logging
 import argparse
-
 from pathlib import Path
 from .config import Config
 from .models import Severity
@@ -18,13 +17,11 @@ from .session import Protector, build_plan
 
 log = logging.getLogger(__name__)
 
-
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="hiris", description="Host Incident Response & Isolation System")
     p.add_argument("--version", action="version", version=f"hiris {__version__}")
     p.add_argument("-v", "--verbose", action="count", default=0, help="-v for INFO logs, -vv for DEBUG")
     sub = p.add_subparsers(dest="cmd", required=True)
-
     for name in ("scan", "respond"):
         sp = sub.add_parser(name)
         sp.add_argument("--config", type=str, default=None)
@@ -75,23 +72,19 @@ def _load_cfg(args: argparse.Namespace) -> Config:
     cfg.validate()
     return cfg
 
-
 def _scan(args: argparse.Namespace):
     cfg = _load_cfg(args)
     procs = snapshot()
     findings = run_all(procs, cfg)
     protector = Protector(procs)
     plan = build_plan(findings, procs, protector, cfg=cfg)
-
     report = {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "host": os.uname().nodename, "is_root": os.geteuid() == 0, "hiris_version": __version__, "process_count": len(procs), "findings": [f.to_dict() for f in findings], "response_plan": plan.to_dict()}
     return cfg, procs, findings, plan, report
-
 
 def _print_findings(findings: list) -> None:
     for f in sorted(findings, key=lambda x: x.severity.rank):
         ui.print_finding(f)
     ui.print_summary(findings)
-
 
 def _fail_on_hit(findings: list, fail_on: str | None) -> bool:
     if not fail_on:
@@ -99,14 +92,10 @@ def _fail_on_hit(findings: list, fail_on: str | None) -> bool:
     threshold = Severity(fail_on).rank
     return any(f.severity.rank <= threshold for f in findings)
 
-
 def _run_watch(args: argparse.Namespace) -> int:
     from .watch import WatchDaemon
-
     configure_logging(args.verbose)
-
     cfg = _load_cfg(args)
-
     auto_cli = args.auto_respond
     auto_cfg = cfg.watch_auto_respond
     if auto_cli and not args.i_understand_the_risk:
@@ -124,25 +113,19 @@ def _run_watch(args: argparse.Namespace) -> int:
     auto = auto_cli or auto_cfg
     bg = args.break_glass or cfg.watch_break_glass
     kill = args.kill or cfg.watch_kill
-
     daemon = WatchDaemon(cfg, interval=args.interval, auto_respond=auto, break_glass=bg, kill=kill, max_runtime=args.max_runtime, network=args.network, rules_path=args.rules, interface=args.interface, sweep_interval=args.sweep_interval)
     return daemon.run()
 
-
 def _run_ips(args: argparse.Namespace) -> int:
     from .audit_ips import AuditIPS
-
     configure_logging(args.verbose)
-
     cfg = _load_cfg(args)
-
     if args.auto_respond and not args.i_understand_the_risk:
         ui.print_error("--auto-respond requires --i-understand-the-risk\n  IPS freezes processes on the execve event, before they can\n  run. A false positive stops a legitimate process at startup.\n  Add the flag if you accept that.")
         return 1
 
     ips = AuditIPS(cfg, auto_respond=args.auto_respond, break_glass=args.break_glass, kill=args.kill, max_runtime=args.max_runtime)
     return ips.run()
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()

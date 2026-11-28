@@ -3,9 +3,7 @@ from typing import Final
 from dataclasses import dataclass, field
 
 default_config_path: Final = Path("/etc/hiris/config.yaml")
-
 valid_freeze_methods = ("sigstop", "cgroup", "both")
-
 
 @dataclass(slots=True)
 class Config:
@@ -24,21 +22,16 @@ class Config:
     watch_kill: bool = False
     network_auto_respond_sids: frozenset[int] = field(default_factory=frozenset)
     auth_log_path: str = "/var/log/auth.log"
-
     auth_log_paths: dict[int, str] = field(default_factory=dict)
     ssh_brute_threshold: int = 5
     ssh_brute_window_sec: int = 300
-
     db_auto_respond: bool = False
-
     correlation_window_sec: int = 3600
-
     memory_allow_comms: frozenset[str] = field(default_factory=frozenset)
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Config":
         import yaml
-
         cfg_path = path or default_config_path
         if not cfg_path.is_file():
             return cls()

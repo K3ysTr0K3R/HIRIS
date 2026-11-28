@@ -1,15 +1,12 @@
 import os
 import logging
-
 from .config import Config
 from typing import Mapping
 from .guard import is_blockable, own_ssh_source_ips
 from .models import Finding, Process, ResponsePlan, Severity
 
 log = logging.getLogger(__name__)
-
 network_session_leaders = {"sshd", "login", "getty", "systemd-logind"}
-
 
 class Protector:
     def __init__(self, procs: Mapping[int, Process]) -> None:
@@ -35,7 +32,6 @@ class Protector:
         if self.own_session and proc.session == self.own_session:
             return True
         return False
-
 
 def build_plan(findings: list[Finding], procs: Mapping[int, Process], protector: Protector, cfg: Config | None = None) -> ResponsePlan:
     operator_ips = own_ssh_source_ips()

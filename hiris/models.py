@@ -2,7 +2,6 @@ from enum import Enum
 from typing import Any
 from dataclasses import dataclass, field
 
-
 class Severity(str, Enum):
     CRITICAL = "critical"
     HIGH = "high"
@@ -13,7 +12,6 @@ class Severity(str, Enum):
     @property
     def rank(self) -> int:
         return {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}[self.value]
-
 
 @dataclass(frozen=True, slots=True)
 class SocketInfo:
@@ -28,7 +26,6 @@ class SocketInfo:
 
     def to_dict(self) -> dict[str, Any]:
         return {"proto": self.proto, "state": self.state, "local": list(self.local), "remote": list(self.remote)}
-
 
 @dataclass(frozen=True, slots=True)
 class Process:
@@ -45,7 +42,6 @@ class Process:
     def to_dict(self) -> dict[str, Any]:
         return {"pid": self.pid, "comm": self.comm, "ppid": self.ppid, "uid": self.uid, "session": self.session, "tty": self.tty, "exe": self.exe, "cmdline": self.cmdline, "sockets": {fd: s.to_dict() for fd, s in self.sockets.items()}}
 
-
 @dataclass(frozen=True, slots=True)
 class Finding:
     id: str
@@ -59,7 +55,6 @@ class Finding:
 
     def to_dict(self) -> dict[str, Any]:
         return {"id": self.id, "severity": self.severity.value, "title": self.title, "detail": self.detail, "pids": list(self.pids), "ttys": list(self.ttys), "remotes": list(self.remotes), "evidence": self.evidence}
-
 
 @dataclass(frozen=True, slots=True)
 class ResponsePlan:

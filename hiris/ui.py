@@ -6,9 +6,7 @@ import json
 import shutil
 import textwrap
 import threading
-
 from .models import Finding, ResponsePlan, Severity
-
 
 class Palette:
     reset = "\033[0m"
@@ -40,20 +38,16 @@ def _color() -> bool:
         return False
     return sys.stdout.isatty() or sys.stderr.isatty()
 
-
 def _c(s: str, *codes: str) -> str:
     if not _color() or not codes:
         return s
     return "".join(codes) + s + Palette.reset
 
-
 def _vlen(s: str) -> int:
     return len(_ansi.sub("", s))
 
-
 def _width() -> int:
     return max(72, min(shutil.get_terminal_size((100, 24)).columns, 110))
-
 
 def _pad(s: str, width: int, align: str = "left") -> str:
     n = width - _vlen(s)
@@ -66,17 +60,14 @@ def _pad(s: str, width: int, align: str = "left") -> str:
         return " " * left + s + " " * (n - left)
     return s + " " * n
 
-
 def _fit(s: str, width: int) -> str:
     if _vlen(s) <= width:
         return s
     plain = _ansi.sub("", s)
     return plain[: max(0, width - 1)] + "…"
 
-
 def _trunc(s: str, width: int) -> str:
     return s if len(s) <= width else s[: max(0, width - 1)] + "…"
-
 
 class Box:
     def __init__(self, width: int | None = None, color: str = Palette.fg_dark):
@@ -118,7 +109,6 @@ class Box:
     def render(self) -> str:
         return "\n".join([self._top()] + [self._row(l) for l in self._lines] + [self._bot()])
 
-
 def _meta_rows(host, mode, version, is_root, processes, findings):
     meta = [("host", host), ("mode", mode)]
     if is_root is not None:
@@ -131,15 +121,12 @@ def _meta_rows(host, mode, version, is_root, processes, findings):
         meta.append(("found", str(findings)))
     return meta
 
-
 def _byline() -> str:
     return _c("By ", Palette.fg_grey) + _c("K3ysTr0K3R", Palette.accent, Palette.bold)
-
 
 def print_banner(host: str, mode: str, *, version: str = "", is_root: bool | None = None, processes: int | None = None, findings: int | None = None) -> None:
     w = _width()
     meta = _meta_rows(host, mode, version, is_root, processes, findings)
-
     if w < 84:
         box = Box(w)
         box.title(_c("HIRIS", Palette.accent, Palette.bold), _c(_trunc(f"{mode} · {host}", w - 15), Palette.fg_grey))
@@ -172,7 +159,6 @@ def print_banner(host: str, mode: str, *, version: str = "", is_root: bool | Non
     box.add_blank()
     print(box.render())
     print()
-
 
 def print_finding(f: Finding, timestamp: str | None = None) -> None:
     color, glyph, label = _sev_style[f.severity]
@@ -216,7 +202,6 @@ def print_finding(f: Finding, timestamp: str | None = None) -> None:
     print(box.render())
     print()
 
-
 def print_summary(findings: list[Finding]) -> None:
     counts: dict[Severity, int] = {s: 0 for s in Severity}
     for f in findings:
@@ -251,7 +236,6 @@ def print_summary(findings: list[Finding]) -> None:
     print(box.render())
     print()
 
-
 def print_plan(plan: ResponsePlan, dry_run: bool) -> None:
     w = _width()
     if dry_run:
@@ -260,7 +244,6 @@ def print_plan(plan: ResponsePlan, dry_run: bool) -> None:
         right = _c("EXECUTE", Palette.fg_red, Palette.bold)
 
     box = Box(w, Palette.fg_dark).title(_c("RESPONSE PLAN", Palette.fg_grey, Palette.bold), right)
-
     rows = [("⊘", "isolate", ", ".join(plan.isolate_ips), Palette.fg_red), ("⏸", "freeze", ", ".join(map(str, plan.freeze_pids)), Palette.fg_yellow), ("✂", "kill tty", ", ".join(plan.kill_ttys), Palette.fg_orange), ("⧉", "quarantine", ", ".join(map(str, plan.quarantine_pids)), Palette.fg_blue)]
     box.add_blank()
     for icon, name, val, color in rows:
@@ -272,7 +255,6 @@ def print_plan(plan: ResponsePlan, dry_run: bool) -> None:
     box.add_blank()
     print(box.render())
     print()
-
 
 def print_auto_respond(plan: ResponsePlan, result: dict) -> None:
     parts = []
@@ -290,10 +272,8 @@ def print_auto_respond(plan: ResponsePlan, result: dict) -> None:
     print("   " + _c("⚡", Palette.accent, Palette.bold) + "  " + _c(" · ", Palette.fg_dark).join(parts))
     print()
 
-
 class Spinner:
     frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
-
     def __init__(self) -> None:
         self.enabled = sys.stdout.isatty()
         self.lock = threading.RLock()
@@ -337,7 +317,6 @@ class Spinner:
             sys.stdout.write("\033[?25h")
             sys.stdout.flush()
 
-
 def print_error(msg: str) -> None:
     w = _width()
     box = Box(w, Palette.fg_red).title(_c("ERROR", Palette.fg_red, Palette.bold), "")
@@ -346,7 +325,6 @@ def print_error(msg: str) -> None:
             box.add(_c("  " + wrapped, Palette.fg_red))
     sys.stderr.write(box.render() + "\n")
     sys.stderr.flush()
-
 
 def print_refused(reasons: list[str]) -> None:
     w = _width()
