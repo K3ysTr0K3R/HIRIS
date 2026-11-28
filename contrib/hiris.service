@@ -1,0 +1,23 @@
+[Unit]
+Description=HIRIS - Host Incident Response & Isolation System
+After=network-online.target auditd.service postgresql.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/hiris
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 -m hiris watch --auto-respond --i-understand-the-risk
+Restart=always
+RestartSec=2
+OOMScoreAdjust=-1000
+KillSignal=SIGTERM
+TimeoutStopSec=10
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=hiris
+
+[Install]
+WantedBy=multi-user.target
