@@ -1,0 +1,78 @@
+vars:
+  web_ports: [80, 81, 443, 3000, 5000, 8000, 8008, 8080, 8081, 8443, 8888, 9000]
+  server_ports: "1:10000"
+
+settings:
+  never_drop: []
+
+detectors:
+  port_scan: { enabled: true, ports: 15, window: 10, action: drop, severity: high }
+  host_sweep: { enabled: true, hosts: 10, window: 10, action: alert, severity: medium }
+  stealth_scan: { enabled: true, action: drop, severity: high }
+  syn_flood: { enabled: true, rate: 300, window: 5, action: drop, severity: high }
+  icmp_flood: { enabled: true, rate: 100, window: 5, action: alert, severity: medium }
+  arp_spoof: { enabled: true, action: alert, severity: high }
+  rogue_dhcp: { enabled: true, servers: [], action: alert, severity: high }
+
+rules:
+  - { id: 1000101, name: "SSH connection attempt", proto: tcp, dst_port: 22, flags: S, severity: low }
+  - { id: 1000102, name: "Telnet connection attempt", proto: tcp, dst_port: 23, flags: S, severity: medium }
+  - { id: 1000103, name: "FTP connection attempt", proto: tcp, dst_port: 21, flags: S, severity: low }
+  - { id: 1000104, name: "SMTP connection attempt", proto: tcp, dst_port: [25, 465, 587], flags: S, severity: low }
+  - { id: 1000105, name: "SMB connection attempt", proto: tcp, dst_port: [139, 445], flags: S, severity: medium }
+  - { id: 1000106, name: "RDP connection attempt", proto: tcp, dst_port: 3389, flags: S, severity: medium }
+  - { id: 1000107, name: "VNC connection attempt", proto: tcp, dst_port: "5900:5910", flags: S, severity: medium }
+  - { id: 1000108, name: "WinRM connection attempt", proto: tcp, dst_port: [5985, 5986], flags: S, severity: medium }
+  - { id: 1000109, name: "PostgreSQL connection attempt", proto: tcp, dst_port: 5432, flags: S, severity: medium }
+  - { id: 1000110, name: "MySQL connection attempt", proto: tcp, dst_port: 3306, flags: S, severity: medium }
+  - { id: 1000111, name: "MSSQL connection attempt", proto: tcp, dst_port: 1433, flags: S, severity: medium }
+  - { id: 1000112, name: "Redis connection attempt", proto: tcp, dst_port: 6379, flags: S, severity: medium }
+  - { id: 1000113, name: "MongoDB connection attempt", proto: tcp, dst_port: 27017, flags: S, severity: medium }
+  - { id: 1000114, name: "Docker API connection attempt", proto: tcp, dst_port: [2375, 2376], flags: S, severity: high }
+  - { id: 1000115, name: "Elasticsearch connection attempt", proto: tcp, dst_port: 9200, flags: S, severity: medium }
+  - { id: 1000116, name: "Memcached connection attempt", proto: tcp, dst_port: 11211, flags: S, severity: medium }
+  - { id: 1000117, name: "Kubernetes API connection attempt", proto: tcp, dst_port: [6443, 10250], flags: S, severity: high }
+  - { id: 1000118, name: "LDAP connection attempt", proto: tcp, dst_port: [389, 636], flags: S, severity: medium }
+  - { id: 1000119, name: "NFS / RPC connection attempt", proto: tcp, dst_port: [111, 2049], flags: S, severity: medium }
+  - { id: 1000120, name: "SNMP request", proto: udp, dst_port: 161, severity: medium }
+  - { id: 1000121, name: "TFTP request", proto: udp, dst_port: 69, severity: medium }
+
+  - { id: 1000201, name: "Log4Shell JNDI lookup", proto: tcp, content: "${jndi:", nocase: true, action: drop, severity: critical }
+  - { id: 1000202, name: "Log4Shell obfuscated lookup", proto: tcp, regex: '\$\{(\$\{[^}]*\}|[a-z:-])*j(\$\{[^}]*\}|[a-z:-])*n(\$\{[^}]*\}|[a-z:-])*d(\$\{[^}]*\}|[a-z:-])*i', nocase: true, action: drop, severity: critical }
+  - { id: 1000203, name: "Shellshock function definition", proto: tcp, content: "() {", regex: '\(\)\s*\{[^}]*;\s*\}\s*;', action: drop, severity: critical }
+  - { id: 1000204, name: "Bash /dev/tcp reverse shell", proto: tcp, content: "/dev/tcp/", action: drop, severity: critical }
+  - { id: 1000205, name: "Netcat reverse shell command", proto: tcp, regex: '\b(nc|ncat|netcat)(\.\w+)?\s+(-\w+\s+)*-[a-z]*[ec]\s*/bin/(ba)?sh', nocase: true, action: drop, severity: critical }
+  - { id: 1000206, name: "Python reverse shell one-liner", proto: tcp, content: "import socket", regex: 'socket\.socket\(.{0,200}(subprocess|pty\.spawn|os\.dup2)', nocase: true, action: drop, severity: critical }
+  - { id: 1000207, name: "Command injection fetching a payload", proto: tcp, dst_port: $server_ports, regex: '[;|`&$(]\s*(wget|curl|busybox\s+wget|tftp)\s+(-\S+\s+)*(https?://|\d{1,3}\.\d{1,3}\.)', nocase: true, action: drop, severity: critical }
+  - { id: 1000208, name: "Piped download-and-execute", proto: tcp, dst_port: $server_ports, regex: '(curl|wget)[^|\r\n]{1,200}\|\s*(ba|z|da)?sh\b', nocase: true, action: drop, severity: critical }
+  - { id: 1000209, name: "Reflective DLL loader (Meterpreter stage)", proto: tcp, content: "ReflectiveLoader", action: drop, severity: critical, freeze: true }
+  - { id: 1000210, name: "Meterpreter metsrv stage", proto: tcp, content: "metsrv", nocase: true, action: drop, severity: critical, freeze: true }
+  - { id: 1000211, name: "Mettle (Linux Meterpreter) ELF stage", proto: tcp, content: ["|7f|ELF", "mettle"], action: drop, severity: critical, freeze: true }
+  - { id: 1000212, name: "PHP eval of encoded payload", proto: tcp, regex: '(eval|assert|system|passthru|shell_exec)\s*\(\s*(base64_decode|gzinflate|str_rot13|\$_(GET|POST|REQUEST|COOKIE))', nocase: true, action: drop, severity: critical }
+  - { id: 1000213, name: "Web shell command parameter", proto: tcp, dst_port: $web_ports, regex: '[?&](cmd|exec|command|execute|ping|query)=[^& ]*(whoami|id(%20|\+|;|&|$)|uname|cat(%20|\+)/etc|/bin/(ba)?sh|nc(%20|\+)-e)', nocase: true, action: drop, severity: high }
+
+  - { id: 1000301, name: "SQL injection UNION SELECT", proto: tcp, dst_port: $web_ports, regex: 'union(\s|/\*.*?\*/|%20|\+|%0a|%09)+(all(\s|%20|\+)+)?select', nocase: true, action: alert, severity: high }
+  - { id: 1000302, name: "SQL injection tautology", proto: tcp, dst_port: $web_ports, regex: "('|%27)(\\s|%20|\\+)*(or|and)(\\s|%20|\\+)+('|%27)?\\w*('|%27)?(\\s|%20|\\+)*(=|%3d)(\\s|%20|\\+)*('|%27)?\\w*", nocase: true, action: alert, severity: medium }
+  - { id: 1000303, name: "SQL injection time-based probe", proto: tcp, dst_port: $web_ports, regex: '(sleep\s*\(\s*\d+\s*\)|benchmark\s*\(\s*\d{5,}|pg_sleep\s*\(|waitfor(\s|%20|\+)+delay)', nocase: true, action: alert, severity: high }
+  - { id: 1000304, name: "Path traversal", proto: tcp, dst_port: $web_ports, regex: '(\.\.|%2e%2e|%252e%252e|\.%2e|%2e\.)(/|%2f|%5c|\\)(\.\.|%2e%2e|%252e%252e|\.%2e|%2e\.)', nocase: true, action: alert, severity: medium }
+  - { id: 1000305, name: "Sensitive file request", proto: tcp, dst_port: $web_ports, regex: '(/etc/(passwd|shadow|hosts)|/proc/self/environ|win\.ini|boot\.ini|\.ssh/id_rsa|\.git/config|\.env(\s|\?|$))', nocase: true, action: alert, severity: high }
+  - { id: 1000306, name: "Cross-site scripting attempt", proto: tcp, dst_port: $web_ports, regex: '(<|%3c)\s*(script|svg[^>]*onload|img[^>]*onerror|iframe[^>]*src\s*=\s*.?javascript)', nocase: true, action: alert, severity: medium }
+  - { id: 1000307, name: "Server-side template injection probe", proto: tcp, dst_port: $web_ports, regex: '(\{\{\s*\d+\s*\*\s*\d+\s*\}\}|\$\{\s*\d+\s*\*\s*\d+\s*\}|<%=\s*\d+\s*\*\s*\d+\s*%>|\{\{.{0,40}(__class__|__globals__|config\.items))', action: alert, severity: high }
+  - { id: 1000308, name: "Java deserialization payload", proto: tcp, dst_port: $server_ports, content: "|ac ed 00 05|", action: alert, severity: high }
+  - { id: 1000309, name: "Base64 Java deserialization payload", proto: tcp, dst_port: $server_ports, content: "rO0AB", action: alert, severity: high }
+  - { id: 1000310, name: "PHP code upload", proto: tcp, dst_port: $web_ports, regex: '(filename=\S*\.(php\d?|phtml|phar)\b|<\?php\s+(system|exec|passthru|shell_exec|eval))', nocase: true, action: alert, severity: high }
+  - { id: 1000311, name: "x86 NOP sled", proto: tcp, dst_port: $server_ports, content: "|90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90|", action: alert, severity: high }
+  - { id: 1000312, name: "Shell spawn string in request", proto: tcp, dst_port: $server_ports, regex: '(/bin/(ba)?sh\s+-[ic]|cmd\.exe\s+/c|powershell(\.exe)?\s+-(e|enc|encodedcommand|nop|w\s+hidden))', nocase: true, action: alert, severity: high }
+  - { id: 1000313, name: "Spring4Shell class loader access", proto: tcp, dst_port: $web_ports, content: "class.module.classLoader", nocase: true, action: drop, severity: critical }
+  - { id: 1000314, name: "Struts / OGNL injection", proto: tcp, dst_port: $web_ports, regex: '(%\{|\$\{)[^}]{0,200}(#_memberAccess|@java\.lang\.Runtime|ognl\.OgnlContext|#context\[)', nocase: true, action: drop, severity: critical }
+
+  - { id: 1000401, name: "Nmap scripting engine", proto: tcp, content: "Nmap Scripting Engine", nocase: true, severity: medium }
+  - { id: 1000402, name: "sqlmap scanner", proto: tcp, dst_port: $web_ports, content: "sqlmap", nocase: true, severity: high }
+  - { id: 1000403, name: "Nikto scanner", proto: tcp, dst_port: $web_ports, content: "Nikto", nocase: true, severity: medium }
+  - { id: 1000404, name: "Directory brute-force tool", proto: tcp, dst_port: $web_ports, regex: 'user-agent:[^\r\n]*(gobuster|dirbuster|feroxbuster|ffuf|wfuzz|dirsearch)', nocase: true, severity: medium }
+  - { id: 1000405, name: "Vulnerability scanner", proto: tcp, dst_port: $web_ports, regex: 'user-agent:[^\r\n]*(nuclei|wpscan|acunetix|nessus|openvas|zgrab|masscan|whatweb|jaeles)', nocase: true, severity: medium }
+  - { id: 1000406, name: "Hydra login brute-forcer", proto: tcp, regex: 'user-agent:[^\r\n]*(hydra|medusa)', nocase: true, severity: high }
+  - { id: 1000407, name: "Metasploit HTTP client", proto: tcp, dst_port: $web_ports, regex: 'user-agent:[^\r\n]*(metasploit|msf\b)', nocase: true, severity: high }
+
+  - { id: 1000501, name: "ICMP tunnel or oversized ping", proto: icmp, icmp_type: 8, dsize: ">800", severity: medium }
+  - { id: 1000502, name: "DNS tunnelling (very long query)", proto: udp, dst_port: 53, dsize: ">220", severity: low, direction: any }

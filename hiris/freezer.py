@@ -1,10 +1,12 @@
 import os
 import signal
 import logging
+
 from . import procfs
 from pathlib import Path
 
 log = logging.getLogger(__name__)
+
 
 def _starttime(pid: int) -> int:
     st = procfs.parse_stat(pid)
@@ -15,7 +17,9 @@ def _starttime(pid: int) -> int:
     except (TypeError, ValueError):
         return 0
 
+
 def freeze_pid(pid: int, method: str = "sigstop") -> dict:
+
     starttime = _starttime(pid)
     if method in ("cgroup", "both"):
         cg = _find_pid_cgroup(pid)
@@ -31,6 +35,7 @@ def freeze_pid(pid: int, method: str = "sigstop") -> dict:
         return {"type": "freeze", "pid": pid, "method": "failed", "error": "no such process", "starttime": starttime}
     except PermissionError:
         return {"type": "freeze", "pid": pid, "method": "failed", "error": "permission denied", "starttime": starttime}
+
 
 def thaw_entry(entry: dict) -> dict:
     method = entry.get("method")
@@ -53,6 +58,7 @@ def thaw_entry(entry: dict) -> dict:
             return {"type": "thaw", "pid": pid, "method": "sigstop", "ok": False, "error": str(exc)}
     return {"type": "thaw", "pid": pid, "ok": False, "error": f"unknown method: {method}"}
 
+
 def _find_pid_cgroup(pid: int) -> Path | None:
     try:
         for line in Path(f"/proc/{pid}/cgroup").read_text().splitlines():
@@ -61,6 +67,7 @@ def _find_pid_cgroup(pid: int) -> Path | None:
     except OSError:
         return None
     return None
+
 
 def _set_cgroup_freeze(path: Path, frozen: bool) -> bool:
     try:

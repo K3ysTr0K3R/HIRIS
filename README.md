@@ -40,7 +40,11 @@ Freezes thaw themselves after `freeze_timeout` (1 hour by default) in case a heu
 - **Brute Force Correlation**: An IP that brute-forces SSH or PostgreSQL and then holds a session gets frozen and blocked 🔗.
 - **Database Shells**: Shells spawned by `postgres` or `mysqld` (`COPY ... FROM PROGRAM`, UDF exec) 🗄️.
 - **Persistence Watch**: inotify on cron, systemd units and `/root/.ssh` 📌.
-- **Network IDS**: Optional packet capture with Suricata-style rules 📡.
+- **Network IDS**: Snort-style packet inspection with its own readable YAML ruleset, plus support for Snort/Suricata `.rules` files like ET Open 📡.
+- **Scan & Sweep Detection**: SYN, UDP, NULL, FIN, XMAS scans, host and ping sweeps, SYN and ICMP floods 🛰️.
+- **Attack Payloads**: Log4Shell, Shellshock, reverse shell one-liners, Meterpreter stages, SQLi, XSS, path traversal, deserialization and scanner fingerprints on the wire 💉.
+- **LAN Attacks**: ARP spoofing (gateway included) and rogue DHCP servers 🕸️.
+- **Per-Rule Actions**: Each rule says `alert` or `drop`. Drop blocks the IP with iptables and can freeze the process that owns the connection 🚫.
 - **Inline IPS**: Freezes processes the moment auditd logs their `execve`, no polling delay ⚡.
 - **Rollback**: `hiris thaw` undoes freezes and iptables rules from the journal ↩️.
 - **Self-Protection**: Pre-flight guard refuses any plan that would hit HIRIS itself, your session or the services keeping the box alive 🧷.
@@ -168,6 +172,51 @@ sudo hiris respond --force
 sudo hiris scan --json report.json --fail-on high
 ```
 
+### Network IDS
+
+Snort-style mode. Captures packets on every interface and runs them through the bundled `hiris.yml` ruleset:
+
+```sh
+sudo hiris net
+sudo hiris net -i wlan0 --auto-respond --i-understand-the-risk
+sudo hiris watch --network --auto-respond --i-understand-the-risk
+```
+
+Load extra rules, HIRIS YAML or Snort/Suricata, a file or a whole folder:
+
+```sh
+sudo hiris net --rules myrules.yml --rules /etc/suricata/rules/emerging-scan.rules
+hiris rules --rules ./emerging-exploit.rules --list --errors
+```
+
+Writing a HIRIS rule:
+
+```yaml
+rules:
+  - { id: 2000001, name: "Redis CONFIG SET abuse", proto: tcp, dst_port: 6379, content: "CONFIG SET", nocase: true, action: drop, severity: critical }
+  - { id: 2000002, name: "Login page brute force", proto: tcp, dst_port: [80, 443], content: "POST /login", threshold: { count: 20, seconds: 60 }, action: drop, severity: high }
+  - { id: 2000003, name: "Reverse shell to anything", proto: tcp, regex: 'bash -i >& /dev/tcp/', action: drop, severity: critical, freeze: true }
+```
+
+| Field | What it does |
+|-------|--------------|
+| `id` / `name` | Unique rule number and the alert title |
+| `action` | `alert` or `drop` (drop blocks the remote IP when auto-respond is on) |
+| `severity` | `critical`, `high`, `medium`, `low` or `info` |
+| `proto` | `tcp`, `udp`, `icmp` or `ip` |
+| `src` / `dst` | IP, CIDR, list or `$var`, `!` to negate |
+| `src_port` / `dst_port` | Port, list or range like `"1000:2000"` |
+| `direction` | `inbound` (default), `outbound` or `any` |
+| `flags` | TCP flags, Snort syntax (`S`, `SA`, `F+`, `0`) |
+| `content` | String or list of strings that must all appear, `\|hex\|` allowed |
+| `regex` / `nocase` | Regex on the payload, case-insensitive matching |
+| `dsize` / `icmp_type` | Payload size (`">800"`) and ICMP type |
+| `threshold` | Only fire after `count` hits in `seconds` |
+| `cooldown` | Seconds before the same rule alerts again for the same IP (default 60) |
+| `freeze` | On drop, also freeze the local process that owns the connection |
+
+Detector thresholds (port scan, floods, ARP, DHCP) live in the `detectors:` block of the same file. Loopback traffic is skipped unless `ignore_loopback: false`, and your own IPs plus the default gateway are never blocked. Snort/Suricata rules that depend on keywords HIRIS can't evaluate (`flowbits`, `byte_test`, ...) are skipped instead of guessed, so they can't false-positive. Python matching keeps up with a laptop's traffic; load ET Open by category, not `emerging-all.rules`.
+
 ### Inline IPS
 
 Freezes processes the moment auditd logs their `execve`, instead of waiting for the next `/proc` poll:
@@ -209,6 +258,7 @@ ssh_brute_window_sec: 300
 auth_log_path: /var/log/auth.log
 auth_log_paths:
   5432: /var/log/postgresql/postgresql-18-main.log
+brute_ignore_sources: [127.0.0.1, "::1", "[local]"]
 network_auto_respond_sids: [2100498]
 ```
 
@@ -222,7 +272,8 @@ network_auto_respond_sids: [2100498]
 | `correlation_window_sec` | How long a brute-forcing IP is remembered |
 | `memory_allow_comms` | Extra JIT runtimes allowed to have anonymous executable memory |
 | `auth_log_paths` | Extra per-port service logs to watch for brute force |
-| `network_auto_respond_sids` | Rule SIDs allowed to trigger a response in `--network` mode |
+| `brute_ignore_sources` | Failed logins from these IPs never count as brute force. Loopback by default, so Metasploit's own database login isn't flagged |
+| `network_auto_respond_sids` | Rule SIDs with `alert` action that should still block, e.g. ET Open rules |
 
 ## 🔁 Run as a Service
 
@@ -243,6 +294,11 @@ journalctl -u hiris -f
 
 Run it in alert-only mode for a few days first and check what it would have frozen. Some web apps legitimately run shell commands.
 
+## 🙏 Credits
+
+Built by:
+- [K3ysTr0K3R](https://github.com/K3ysTr0K3R)
+
 ## ⚠️ Disclaimer
 
-HIRIS freezes and can kill processes and changes firewall rules on the machine it runs on. A heuristic can misfire and stop something legitimate. Test it in alert-only mode first and use it at your own risk. I am not responsible for any damage caused by this tool.
+HIRIS freezes and can kill processes and changes firewall rules on the machine it runs on. A heuristic can misfire and stop something legitimate. Test it in alert-only mode first and use it at your own risk. The author is not responsible for any damage caused by this tool.

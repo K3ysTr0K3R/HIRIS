@@ -3,7 +3,9 @@ from typing import Final
 from dataclasses import dataclass, field
 
 default_config_path: Final = Path("/etc/hiris/config.yaml")
+
 valid_freeze_methods = ("sigstop", "cgroup", "both")
+
 
 @dataclass(slots=True)
 class Config:
@@ -22,16 +24,23 @@ class Config:
     watch_kill: bool = False
     network_auto_respond_sids: frozenset[int] = field(default_factory=frozenset)
     auth_log_path: str = "/var/log/auth.log"
+
     auth_log_paths: dict[int, str] = field(default_factory=dict)
     ssh_brute_threshold: int = 5
     ssh_brute_window_sec: int = 300
+
     db_auto_respond: bool = False
+
     correlation_window_sec: int = 3600
+
     memory_allow_comms: frozenset[str] = field(default_factory=frozenset)
+
+    brute_ignore_sources: frozenset[str] = frozenset({"127.0.0.1", "::1", "[local]", "localhost"})
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Config":
         import yaml
+
         cfg_path = path or default_config_path
         if not cfg_path.is_file():
             return cls()
@@ -53,7 +62,7 @@ class Config:
             except (TypeError, ValueError):
                 pass
 
-        return cls(quarantine_dir=_path_or_default("quarantine_dir", defaults.quarantine_dir), report_dir=_path_or_default("report_dir", defaults.report_dir), persistence_window_days=int(raw.get("persistence_window_days", defaults.persistence_window_days)), yara_rules=Path(raw["yara_rules"]) if raw.get("yara_rules") else None, protected_uids=frozenset(raw.get("protected_uids", [])), protected_ttys=frozenset(raw.get("protected_ttys", [])), ignore_loopback=bool(raw.get("ignore_loopback", defaults.ignore_loopback)), dry_run=bool(raw.get("dry_run", defaults.dry_run)), freeze_method=str(raw.get("freeze_method", defaults.freeze_method)), freeze_timeout=int(raw.get("freeze_timeout", defaults.freeze_timeout)), watch_auto_respond=bool(raw.get("watch_auto_respond", defaults.watch_auto_respond)), watch_break_glass=bool(raw.get("watch_break_glass", defaults.watch_break_glass)), watch_kill=bool(raw.get("watch_kill", defaults.watch_kill)), network_auto_respond_sids=frozenset(raw.get("network_auto_respond_sids", [])), auth_log_path=str(raw.get("auth_log_path", defaults.auth_log_path)), auth_log_paths=auth_log_paths, ssh_brute_threshold=int(raw.get("ssh_brute_threshold", defaults.ssh_brute_threshold)), ssh_brute_window_sec=int(raw.get("ssh_brute_window_sec", defaults.ssh_brute_window_sec)), db_auto_respond=bool(raw.get("db_auto_respond", defaults.db_auto_respond)), correlation_window_sec=int(raw.get("correlation_window_sec", defaults.correlation_window_sec)), memory_allow_comms=frozenset(str(c) for c in (raw.get("memory_allow_comms") or [])))
+        return cls(quarantine_dir=_path_or_default("quarantine_dir", defaults.quarantine_dir), report_dir=_path_or_default("report_dir", defaults.report_dir), persistence_window_days=int(raw.get("persistence_window_days", defaults.persistence_window_days)), yara_rules=Path(raw["yara_rules"]) if raw.get("yara_rules") else None, protected_uids=frozenset(raw.get("protected_uids", [])), protected_ttys=frozenset(raw.get("protected_ttys", [])), ignore_loopback=bool(raw.get("ignore_loopback", defaults.ignore_loopback)), dry_run=bool(raw.get("dry_run", defaults.dry_run)), freeze_method=str(raw.get("freeze_method", defaults.freeze_method)), freeze_timeout=int(raw.get("freeze_timeout", defaults.freeze_timeout)), watch_auto_respond=bool(raw.get("watch_auto_respond", defaults.watch_auto_respond)), watch_break_glass=bool(raw.get("watch_break_glass", defaults.watch_break_glass)), watch_kill=bool(raw.get("watch_kill", defaults.watch_kill)), network_auto_respond_sids=frozenset(raw.get("network_auto_respond_sids", [])), auth_log_path=str(raw.get("auth_log_path", defaults.auth_log_path)), auth_log_paths=auth_log_paths, ssh_brute_threshold=int(raw.get("ssh_brute_threshold", defaults.ssh_brute_threshold)), ssh_brute_window_sec=int(raw.get("ssh_brute_window_sec", defaults.ssh_brute_window_sec)), db_auto_respond=bool(raw.get("db_auto_respond", defaults.db_auto_respond)), correlation_window_sec=int(raw.get("correlation_window_sec", defaults.correlation_window_sec)), memory_allow_comms=frozenset(str(c) for c in (raw.get("memory_allow_comms") or [])), brute_ignore_sources=frozenset(str(ip) for ip in raw.get("brute_ignore_sources", defaults.brute_ignore_sources) or []))
 
     def validate(self) -> None:
         if self.persistence_window_days < 0:

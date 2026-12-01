@@ -4,6 +4,7 @@ import json
 import time
 import logging
 import argparse
+
 from pathlib import Path
 from .config import Config
 from .models import Severity
@@ -17,11 +18,20 @@ from .session import Protector, build_plan
 
 log = logging.getLogger(__name__)
 
+
+def _ids_args(sp: argparse.ArgumentParser, capture: bool = True) -> None:
+    sp.add_argument("--rules", metavar="PATH", action="append", default=[], help="extra rules: a HIRIS .yml file, a Snort/Suricata .rules file, or a folder of them (repeatable)")
+    sp.add_argument("--no-default-rules", action="store_true", help="do not load the bundled hiris.yml ruleset")
+    if capture:
+        sp.add_argument("--interface", "-i", default="any", help="capture interface (default: any)")
+
+
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="hiris", description="Host Incident Response & Isolation System")
     p.add_argument("--version", action="version", version=f"hiris {__version__}")
     p.add_argument("-v", "--verbose", action="count", default=0, help="-v for INFO logs, -vv for DEBUG")
     sub = p.add_subparsers(dest="cmd", required=True)
+
     for name in ("scan", "respond"):
         sp = sub.add_parser(name)
         sp.add_argument("--config", type=str, default=None)
@@ -44,9 +54,21 @@ def _build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--i-understand-the-risk", action="store_true", help="required when enabling --auto-respond via CLI; a real-time auto-killer can kill legitimate processes if a heuristic misfires")
     sp.add_argument("--sweep-interval", type=float, default=60.0, help="seconds between full-system sweeps that check every running process, not just new ones (default 60; 0 = sweep once at startup only)")
     sp.add_argument("--json", metavar="FILE")
-    sp.add_argument("--network", action="store_true", help="also capture and inspect network traffic")
-    sp.add_argument("--rules", metavar="FILE", help="Suricata-style rules file for network detection")
-    sp.add_argument("--interface", default="any", help="capture interface (default: any)")
+    sp.add_argument("--network", action="store_true", help="also run the HIRIS network IDS (packet capture + rules)")
+    _ids_args(sp)
+
+    sp = sub.add_parser("net", help="network IDS only: scans, connection attempts, attack payloads, LAN attacks")
+    sp.add_argument("--config", type=str, default=None)
+    sp.add_argument("--auto-respond", action="store_true", help="enforce drop rules by blocking the source IP (default: alert only)")
+    sp.add_argument("--i-understand-the-risk", action="store_true", help="required with --auto-respond; a false positive blocks a legitimate host")
+    sp.add_argument("--break-glass", action="store_true", help="strip unsafe actions instead of refusing the plan")
+    sp.add_argument("--max-runtime", type=float, default=None, help="exit after N seconds (useful for tests)")
+    _ids_args(sp)
+
+    sp = sub.add_parser("rules", help="load and check IDS rule files")
+    sp.add_argument("--list", action="store_true", help="print every loaded rule")
+    sp.add_argument("--errors", action="store_true", help="show why rules were skipped")
+    _ids_args(sp, capture=False)
 
     sp = sub.add_parser("ips", help="inline IPS on the auditd execve stream")
     sp.add_argument("--config", type=str, default=None)
@@ -72,19 +94,23 @@ def _load_cfg(args: argparse.Namespace) -> Config:
     cfg.validate()
     return cfg
 
+
 def _scan(args: argparse.Namespace):
     cfg = _load_cfg(args)
     procs = snapshot()
     findings = run_all(procs, cfg)
     protector = Protector(procs)
     plan = build_plan(findings, procs, protector, cfg=cfg)
+
     report = {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "host": os.uname().nodename, "is_root": os.geteuid() == 0, "hiris_version": __version__, "process_count": len(procs), "findings": [f.to_dict() for f in findings], "response_plan": plan.to_dict()}
     return cfg, procs, findings, plan, report
+
 
 def _print_findings(findings: list) -> None:
     for f in sorted(findings, key=lambda x: x.severity.rank):
         ui.print_finding(f)
     ui.print_summary(findings)
+
 
 def _fail_on_hit(findings: list, fail_on: str | None) -> bool:
     if not fail_on:
@@ -92,18 +118,18 @@ def _fail_on_hit(findings: list, fail_on: str | None) -> bool:
     threshold = Severity(fail_on).rank
     return any(f.severity.rank <= threshold for f in findings)
 
+
 def _run_watch(args: argparse.Namespace) -> int:
     from .watch import WatchDaemon
+
     configure_logging(args.verbose)
+
     cfg = _load_cfg(args)
+
     auto_cli = args.auto_respond
     auto_cfg = cfg.watch_auto_respond
     if auto_cli and not args.i_understand_the_risk:
         ui.print_error("--auto-respond requires --i-understand-the-risk\n  A real-time auto-killer can terminate legitimate processes\n  if a heuristic misfires. Add the flag if you accept that,\n  or set watch_auto_respond: true in /etc/hiris/config.yaml.")
-        return 1
-
-    if args.network and not args.rules:
-        ui.print_error("--network requires --rules <FILE>\n  Point --rules at a Suricata-format rules file (e.g. emerging-all.rules).")
         return 1
 
     if args.sweep_interval < 0:
@@ -113,19 +139,48 @@ def _run_watch(args: argparse.Namespace) -> int:
     auto = auto_cli or auto_cfg
     bg = args.break_glass or cfg.watch_break_glass
     kill = args.kill or cfg.watch_kill
-    daemon = WatchDaemon(cfg, interval=args.interval, auto_respond=auto, break_glass=bg, kill=kill, max_runtime=args.max_runtime, network=args.network, rules_path=args.rules, interface=args.interface, sweep_interval=args.sweep_interval)
+
+    daemon = WatchDaemon(cfg, interval=args.interval, auto_respond=auto, break_glass=bg, kill=kill, max_runtime=args.max_runtime, network=args.network, rules_paths=args.rules, interface=args.interface, sweep_interval=args.sweep_interval, default_rules=not args.no_default_rules)
     return daemon.run()
+
+
+def _run_net(args: argparse.Namespace) -> int:
+    from .watch import WatchDaemon
+
+    cfg = _load_cfg(args)
+    if args.auto_respond and not args.i_understand_the_risk:
+        ui.print_error("--auto-respond requires --i-understand-the-risk\n  Drop rules block the source IP with iptables. A false\n  positive cuts off a legitimate host. Add the flag if you accept that.")
+        return 1
+    daemon = WatchDaemon(cfg, auto_respond=args.auto_respond, break_glass=args.break_glass, max_runtime=args.max_runtime, network=True, rules_paths=args.rules, interface=args.interface, proc_watch=False, default_rules=not args.no_default_rules)
+    return daemon.run()
+
+
+def _run_rules(args: argparse.Namespace) -> int:
+    from .ids import host, rules
+
+    try:
+        ruleset = rules.load(args.rules, include_bundled=not args.no_default_rules, home_net=host.home_net())
+    except (OSError, ValueError) as exc:
+        ui.print_error(f"could not load rules: {exc}")
+        return 1
+    ui.print_rules(ruleset, listing=args.list, errors=args.errors)
+    return 0
+
 
 def _run_ips(args: argparse.Namespace) -> int:
     from .audit_ips import AuditIPS
+
     configure_logging(args.verbose)
+
     cfg = _load_cfg(args)
+
     if args.auto_respond and not args.i_understand_the_risk:
         ui.print_error("--auto-respond requires --i-understand-the-risk\n  IPS freezes processes on the execve event, before they can\n  run. A false positive stops a legitimate process at startup.\n  Add the flag if you accept that.")
         return 1
 
     ips = AuditIPS(cfg, auto_respond=args.auto_respond, break_glass=args.break_glass, kill=args.kill, max_runtime=args.max_runtime)
     return ips.run()
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
@@ -137,6 +192,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "ips":
         return _run_ips(args)
+
+    if args.cmd == "net":
+        return _run_net(args)
+
+    if args.cmd == "rules":
+        return _run_rules(args)
 
     if args.cmd == "thaw":
         try:

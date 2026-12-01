@@ -1,17 +1,21 @@
 import os
 import logging
+
 from . import procfs
 from pathlib import Path
 from .models import Process, SocketInfo
 
 log = logging.getLogger(__name__)
+
 proc_root = Path("/proc")
+
 
 def _netns_id(pid: int) -> int:
     try:
         return os.stat(proc_root / str(pid) / "ns" / "net").st_ino
     except OSError:
         return 0
+
 
 def _uid_of(pid: int) -> int:
     status = procfs.parse_status(pid)
@@ -20,13 +24,16 @@ def _uid_of(pid: int) -> int:
         return int(uid_field[0])
     return -1
 
+
 def _build_net_cache(pid: int) -> dict[str, SocketInfo]:
     table: dict[str, SocketInfo] = {}
     table.update(procfs.parse_net(proc_root / str(pid) / "net" / "tcp"))
     table.update(procfs.parse_net(proc_root / str(pid) / "net" / "tcp6"))
     return table
 
+
 def snapshot() -> dict[int, Process]:
+
     procs: dict[int, Process] = {}
     for pid in procfs.list_pids():
         st = procfs.parse_stat(pid)
@@ -48,5 +55,6 @@ def snapshot() -> dict[int, Process]:
                 sockets[fd] = info
         if sockets:
             procs[pid] = Process(pid=proc.pid, comm=proc.comm, ppid=proc.ppid, uid=proc.uid, session=proc.session, tty=proc.tty, exe=proc.exe, cmdline=proc.cmdline, sockets=sockets)
+
     log.debug("snapshot complete", extra={"processes": len(procs)})
     return procs

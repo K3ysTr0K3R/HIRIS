@@ -5,6 +5,7 @@ import hashlib
 import logging
 import threading
 import subprocess
+
 from . import procfs
 from typing import Any
 from pathlib import Path
@@ -18,6 +19,7 @@ log = logging.getLogger(__name__)
 
 system_bin_dirs = ("/bin/", "/usr/bin/", "/sbin/", "/usr/sbin/")
 hiris_chain = "HIRIS"
+
 
 def _run(cmd: list[str], *, actions: list[dict], journal: Journal, force: bool = True, reversible: list[str] | None = None) -> subprocess.CompletedProcess[str] | None:
     entry: dict[str, Any] = {"type": "cmd", "cmd": cmd, "executed": force}
@@ -38,11 +40,13 @@ def _run(cmd: list[str], *, actions: list[dict], journal: Journal, force: bool =
         log.warning("command returned non-zero", extra={"cmd": cmd, "rc": result.returncode})
     return result
 
+
 def _iptables_present(spec: list[str]) -> bool:
     try:
         return subprocess.run(["iptables", "-C", *spec], capture_output=True, timeout=5, check=False).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
+
 
 def _chain_exists(name: str) -> bool:
     try:
@@ -50,12 +54,14 @@ def _chain_exists(name: str) -> bool:
     except (OSError, subprocess.SubprocessError):
         return False
 
+
 def _ensure_chain(actions: list[dict], journal: Journal) -> None:
     if not _chain_exists(hiris_chain):
         _run(["iptables", "-N", hiris_chain], actions=actions, journal=journal)
     for parent in ("INPUT", "OUTPUT"):
         if not _iptables_present([parent, "-j", hiris_chain]):
             _run(["iptables", "-I", parent, "1", "-j", hiris_chain], actions=actions, journal=journal)
+
 
 def _isolate_ip(ip: str, actions: list[dict], journal: Journal) -> None:
     if not is_blockable(ip):
@@ -71,11 +77,13 @@ def _isolate_ip(ip: str, actions: list[dict], journal: Journal) -> None:
         _run(["iptables", "-A", hiris_chain, *spec], actions=actions, journal=journal, reversible=rev)
     _run(["ss", "-K", "dst", ip], actions=actions, journal=journal)
 
+
 def _exe_path(pid: int) -> str | None:
     exe = procfs.readlink(Path(f"/proc/{pid}/exe"))
     if not exe or any(exe.startswith(d) for d in system_bin_dirs):
         return None
     return exe
+
 
 def _quarantine_pid(pid: int, cfg: Config, actions: list[dict], journal: Journal) -> None:
     exe = _exe_path(pid)
@@ -100,11 +108,14 @@ def _quarantine_pid(pid: int, cfg: Config, actions: list[dict], journal: Journal
     actions.append(entry)
     journal.append(entry)
 
+
 def _kill_signal(pid: int) -> signal.Signals:
+
     st = procfs.parse_stat(pid)
     if st and st.get("comm") == "postgres":
         return signal.SIGTERM
     return signal.SIGKILL
+
 
 def _kill_pid(pid: int, actions: list[dict], journal: Journal) -> None:
     try:
@@ -119,6 +130,7 @@ def _kill_pid(pid: int, actions: list[dict], journal: Journal) -> None:
         entry = {"type": "kill", "pid": pid, "executed": False, "error": str(exc)}
     actions.append(entry)
     journal.append(entry)
+
 
 def _kill_tty(tty: str, procs: dict, actions: list[dict], journal: Journal) -> None:
     if not (tty.startswith("/dev/pts/") or tty.startswith("/dev/tty")):
@@ -143,6 +155,7 @@ def _kill_tty(tty: str, procs: dict, actions: list[dict], journal: Journal) -> N
         actions.append(entry)
         journal.append(entry)
 
+
 def _schedule_auto_thaw(entry: dict, journal: Journal, cfg: Config) -> None:
     if cfg.freeze_timeout <= 0:
         return
@@ -160,6 +173,7 @@ def _schedule_auto_thaw(entry: dict, journal: Journal, cfg: Config) -> None:
     t = threading.Timer(cfg.freeze_timeout, _fire)
     t.daemon = True
     t.start()
+
 
 def execute(plan: ResponsePlan, cfg: Config, procs: dict, force: bool, break_glass: bool = False, kill: bool = False) -> dict[str, Any]:
     if not force:
@@ -200,10 +214,13 @@ def execute(plan: ResponsePlan, cfg: Config, procs: dict, force: bool, break_gla
 
     return {"dry_run": False, "journal": str(journal.path), "kill": kill, "break_glass": break_glass, "actions": actions}
 
+
 def thaw(journal_path: str | Path, *, force: bool) -> list[dict]:
+
     journal = Journal.open(Path(journal_path))
     actions = journal.read_all()
     result: list[dict] = []
+
     for entry in reversed(actions):
         t = entry.get("type")
         if t == "freeze":

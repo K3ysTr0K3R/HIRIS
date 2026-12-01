@@ -1,6 +1,7 @@
 import time
 import signal
 import logging
+
 from . import procfs
 from .audit import tail
 from .config import Config
@@ -12,11 +13,14 @@ from .detectors.execve import detect_events
 
 log = logging.getLogger(__name__)
 
+
 def _process_from_event(ev, procs: dict[int, Process]) -> Process:
     st = procfs.parse_stat(ev.pid) or {}
     return Process(pid=ev.pid, comm=ev.comm, ppid=ev.ppid, uid=ev.uid, session=int(st.get("session", 0)), tty=procfs.tty_of(ev.pid), exe=ev.exe, cmdline=" ".join(ev.argv), sockets={})
 
+
 def _ensure_ancestors(pid: int, procs: dict[int, Process], depth: int = 64) -> None:
+
     cur = pid
     for _ in range(depth):
         if cur in procs:
@@ -30,6 +34,7 @@ def _ensure_ancestors(pid: int, procs: dict[int, Process], depth: int = 64) -> N
         if ppid == 0:
             return
         cur = ppid
+
 
 class AuditIPS:
     def __init__(self, cfg: Config, *, auto_respond: bool = False, break_glass: bool = False, kill: bool = False, max_runtime: float | None = None):
@@ -53,6 +58,7 @@ class AuditIPS:
                     break
                 if deadline and time.monotonic() >= deadline:
                     break
+
                 findings = detect_events([ev], self.cfg, procs=baseline)
                 if not findings:
                     continue
@@ -60,6 +66,7 @@ class AuditIPS:
                     print(f"[{f.severity.value.upper():8}] {f.title}\n           {f.detail}")
                 if not self.auto_respond:
                     continue
+
                 procs = dict(baseline)
                 procs[ev.pid] = _process_from_event(ev, procs)
                 _ensure_ancestors(ev.pid, procs)
@@ -68,6 +75,7 @@ class AuditIPS:
                 plan = build_plan(findings, procs, protector, cfg=self.cfg)
                 if not plan.freeze_pids and not plan.isolate_ips:
                     continue
+
                 result = execute(plan, self.cfg, procs, force=True, break_glass=self.break_glass, kill=self.kill)
                 log.info("IPS response", extra={"result": result})
         finally:

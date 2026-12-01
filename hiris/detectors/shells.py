@@ -6,25 +6,37 @@ from collections.abc import Mapping
 from ..models import Finding, Process, Severity, SocketInfo
 
 shell_comms = frozenset({"sh", "bash", "dash", "zsh", "ksh", "mksh", "ash", "csh", "tcsh", "fish", "busybox"})
+
 socket_wrappers = ("nc", "ncat", "netcat", "socat", "python", "perl", "ruby", "php", "lua", "telnet", "openssl", "awk", "gawk")
+
 web_parents = ("nginx", "apache", "httpd", "php-fpm", "php-cgi", "lighttpd", "caddy", "tomcat", "uwsgi", "gunicorn")
 web_users = frozenset({"www-data", "nginx", "apache", "http", "httpd", "tomcat"})
+
 ssh_parents = ("sshd",)
+
 writable_dirs = ("/tmp/", "/var/tmp/", "/dev/shm/", "/run/shm/", "/run/user/", "/var/run/user/")
+
 db_parents = ("postgres", "postmaster", "mysqld", "mariadbd")
+
 pg_shell_ok = ("archiver", "startup", "recovering", "walreceiver")
 db_superusers = frozenset({"postgres"})
+
 _pg_backend_re = re.compile(r"^postgres: (?:[^\s:]+: )?(\S+) (\S+) (\S+?)\((\d+)\)")
+
 stdio_fds = ("0", "1", "2")
 ancestor_depth = 3
+
 
 def is_shell(proc: Process) -> bool:
     return proc.comm in shell_comms
 
+
 def _norm_ip(ip: str) -> str:
+
     if ip.startswith("::ffff:") and "." in ip:
         return ip[7:]
     return ip
+
 
 def _remote_sockets(sockets: Mapping[str, SocketInfo], cfg: Config, fds: tuple[str, ...] | None = None) -> list[SocketInfo]:
     out: list[SocketInfo] = []
@@ -38,11 +50,13 @@ def _remote_sockets(sockets: Mapping[str, SocketInfo], cfg: Config, fds: tuple[s
         out.append(s)
     return out
 
+
 def _user(uid: int) -> str:
     try:
         return pwd.getpwuid(uid).pw_name
     except (KeyError, OverflowError):
         return ""
+
 
 def _ancestors(proc: Process, procs: Mapping[int, Process]) -> list[Process]:
     out: list[Process] = []
@@ -52,19 +66,24 @@ def _ancestors(proc: Process, procs: Mapping[int, Process]) -> list[Process]:
         cur = procs.get(cur.ppid)
     return out
 
+
 def _tty(proc: Process) -> tuple[str, ...]:
     return (proc.tty,) if proc.tty.startswith(("/dev/pts/", "/dev/tty")) else ()
 
+
 def _evidence(proc: Process, **extra: object) -> dict[str, object]:
     return {"comm": proc.comm, "exe": proc.exe, "cmdline": proc.cmdline[:200], "uid": proc.uid, "ppid": proc.ppid, **extra}
+
 
 def _is_dropped(proc: Process) -> bool:
     exe = proc.exe
     return bool(exe) and (exe.startswith(writable_dirs) or exe.endswith(" (deleted)"))
 
+
 def _is_login_shell_no_cmd(proc: Process) -> bool:
     argv = proc.cmdline.split()
     return "-c" not in argv[1:]
+
 
 def _implant_finding(proc: Process, cfg: Config) -> Finding | None:
     if is_shell(proc) or not _is_dropped(proc):
@@ -74,6 +93,7 @@ def _implant_finding(proc: Process, cfg: Config) -> Finding | None:
         return None
     remotes = tuple(sorted({_norm_ip(s.remote[0]) for s in socks}))
     return Finding(id="implant_socket", severity=Severity.CRITICAL, title=f"Implant: {proc.comm} (pid {proc.pid}) runs from {proc.exe} with a remote connection", detail=(f"{proc.exe} is running from a temp/deleted location and is connected to {', '.join(remotes)}. Typical of a Meterpreter or msfvenom payload."), pids=(proc.pid,), ttys=_tty(proc), remotes=remotes, evidence=_evidence(proc, peers=[f"{s.remote[0]}:{s.remote[1]}" for s in socks]))
+
 
 def _pg_session_finding(proc: Process, cfg: Config) -> Finding | None:
     if proc.comm != "postgres":
@@ -90,9 +110,12 @@ def _pg_session_finding(proc: Process, cfg: Config) -> Finding | None:
         return None
     return Finding(id="db_superuser_session", severity=Severity.HIGH, title=f"PostgreSQL superuser session: {user}@{db} from {host}:{port} (pid {proc.pid})", detail=(f"Backend pid {proc.pid} is a TCP login as superuser '{user}' to database '{db}' from {host}. Typical of a credential brute-force (e.g. Metasploit postgres_login). Freezing the backend stalls that session; other clients are unaffected."), pids=(proc.pid,), remotes=remotes, evidence=_evidence(proc, db_user=user, database=db, client=f"{host}:{port}"))
 
+
 def detect(procs: Mapping[int, Process], cfg: Config, all_procs: Mapping[int, Process] | None = None) -> list[Finding]:
+
     lookup = all_procs if all_procs is not None else procs
     findings: list[Finding] = []
+
     for pid, proc in procs.items():
         implant = _implant_finding(proc, cfg)
         if implant is not None:

@@ -1,12 +1,14 @@
 import os
-import time
 import re
 import sys
 import json
+import time
 import shutil
 import textwrap
 import threading
+
 from .models import Finding, ResponsePlan, Severity
+
 
 class Palette:
     reset = "\033[0m"
@@ -38,16 +40,20 @@ def _color() -> bool:
         return False
     return sys.stdout.isatty() or sys.stderr.isatty()
 
+
 def _c(s: str, *codes: str) -> str:
     if not _color() or not codes:
         return s
     return "".join(codes) + s + Palette.reset
 
+
 def _vlen(s: str) -> int:
     return len(_ansi.sub("", s))
 
+
 def _width() -> int:
     return max(72, min(shutil.get_terminal_size((100, 24)).columns, 110))
+
 
 def _pad(s: str, width: int, align: str = "left") -> str:
     n = width - _vlen(s)
@@ -60,14 +66,17 @@ def _pad(s: str, width: int, align: str = "left") -> str:
         return " " * left + s + " " * (n - left)
     return s + " " * n
 
+
 def _fit(s: str, width: int) -> str:
     if _vlen(s) <= width:
         return s
     plain = _ansi.sub("", s)
     return plain[: max(0, width - 1)] + "…"
 
+
 def _trunc(s: str, width: int) -> str:
     return s if len(s) <= width else s[: max(0, width - 1)] + "…"
+
 
 class Box:
     def __init__(self, width: int | None = None, color: str = Palette.fg_dark):
@@ -109,6 +118,7 @@ class Box:
     def render(self) -> str:
         return "\n".join([self._top()] + [self._row(l) for l in self._lines] + [self._bot()])
 
+
 def _meta_rows(host, mode, version, is_root, processes, findings):
     meta = [("host", host), ("mode", mode)]
     if is_root is not None:
@@ -121,12 +131,15 @@ def _meta_rows(host, mode, version, is_root, processes, findings):
         meta.append(("found", str(findings)))
     return meta
 
+
 def _byline() -> str:
     return _c("By ", Palette.fg_grey) + _c("K3ysTr0K3R", Palette.accent, Palette.bold)
+
 
 def print_banner(host: str, mode: str, *, version: str = "", is_root: bool | None = None, processes: int | None = None, findings: int | None = None) -> None:
     w = _width()
     meta = _meta_rows(host, mode, version, is_root, processes, findings)
+
     if w < 84:
         box = Box(w)
         box.title(_c("HIRIS", Palette.accent, Palette.bold), _c(_trunc(f"{mode} · {host}", w - 15), Palette.fg_grey))
@@ -159,6 +172,7 @@ def print_banner(host: str, mode: str, *, version: str = "", is_root: bool | Non
     box.add_blank()
     print(box.render())
     print()
+
 
 def print_finding(f: Finding, timestamp: str | None = None) -> None:
     color, glyph, label = _sev_style[f.severity]
@@ -202,6 +216,7 @@ def print_finding(f: Finding, timestamp: str | None = None) -> None:
     print(box.render())
     print()
 
+
 def print_summary(findings: list[Finding]) -> None:
     counts: dict[Severity, int] = {s: 0 for s in Severity}
     for f in findings:
@@ -236,6 +251,7 @@ def print_summary(findings: list[Finding]) -> None:
     print(box.render())
     print()
 
+
 def print_plan(plan: ResponsePlan, dry_run: bool) -> None:
     w = _width()
     if dry_run:
@@ -244,6 +260,7 @@ def print_plan(plan: ResponsePlan, dry_run: bool) -> None:
         right = _c("EXECUTE", Palette.fg_red, Palette.bold)
 
     box = Box(w, Palette.fg_dark).title(_c("RESPONSE PLAN", Palette.fg_grey, Palette.bold), right)
+
     rows = [("⊘", "isolate", ", ".join(plan.isolate_ips), Palette.fg_red), ("⏸", "freeze", ", ".join(map(str, plan.freeze_pids)), Palette.fg_yellow), ("✂", "kill tty", ", ".join(plan.kill_ttys), Palette.fg_orange), ("⧉", "quarantine", ", ".join(map(str, plan.quarantine_pids)), Palette.fg_blue)]
     box.add_blank()
     for icon, name, val, color in rows:
@@ -255,6 +272,7 @@ def print_plan(plan: ResponsePlan, dry_run: bool) -> None:
     box.add_blank()
     print(box.render())
     print()
+
 
 def print_auto_respond(plan: ResponsePlan, result: dict) -> None:
     parts = []
@@ -272,9 +290,61 @@ def print_auto_respond(plan: ResponsePlan, result: dict) -> None:
     print("   " + _c("⚡", Palette.accent, Palette.bold) + "  " + _c(" · ", Palette.fg_dark).join(parts))
     print()
 
+
+def _human(n: int) -> str:
+    for unit, size in (("M", 1_000_000), ("k", 1_000)):
+        if n >= size:
+            return f"{n / size:.1f}{unit}"
+    return str(n)
+
+
+def print_ids_armed(ruleset, interface: str) -> None:
+    files = {}
+    for rule in ruleset.rules:
+        files[rule.origin] = files.get(rule.origin, 0) + 1
+    detectors = [name.replace("_", " ") for name, opts in ruleset.detectors.items() if (opts or {}).get("enabled", True)]
+    head = _c("[", Palette.fg_dark) + _c("+", Palette.fg_green, Palette.bold) + _c("]", Palette.fg_dark) + " " + _c("IDS armed", Palette.fg_white, Palette.bold) + _c(" on ", Palette.fg_grey) + _c(interface, Palette.accent, Palette.bold)
+    print("   " + head + _c(" · ", Palette.fg_dark) + _c(f"{len(ruleset.rules)} rules", Palette.fg_white) + _c(" (" + ", ".join(f"{n} {name}" for name, n in files.items()) + ")", Palette.fg_grey) + (_c(f" · {ruleset.skipped} skipped", Palette.fg_yellow) if ruleset.skipped else ""))
+    if detectors:
+        print("   " + " " * 4 + _c(" · ".join(detectors), Palette.fg_dark))
+    print()
+
+
+def print_rules(ruleset, listing: bool = False, errors: bool = False) -> None:
+    w = _width()
+    box = Box(w).title(_c("RULES", Palette.fg_grey, Palette.bold), _c(f"{len(ruleset.rules)} loaded · {ruleset.skipped} skipped", Palette.fg_grey))
+    box.add_blank()
+    for path in ruleset.files:
+        name = os.path.basename(path)
+        n = sum(1 for r in ruleset.rules if r.origin == name)
+        box.add("   " + _c(_pad(name, 36), Palette.fg_white) + _c(f"{n:>6} rules", Palette.fg_cyan))
+    active = [name for name, opts in ruleset.detectors.items() if (opts or {}).get("enabled", True)]
+    if active:
+        box.add_blank()
+        box.add("   " + _c("detectors  ", Palette.fg_grey) + _c(", ".join(active), Palette.fg_white))
+    if listing:
+        box.add_blank()
+        for r in sorted(ruleset.rules, key=lambda r: r.sid):
+            color = _sev_style[r.severity][0]
+            act = _c(_pad(r.action, 6), Palette.fg_red if r.action == "drop" else Palette.fg_grey, Palette.bold)
+            box.add("   " + _c(_pad(str(r.sid), 10), Palette.fg_dark) + act + _c(_pad(r.severity.value, 9), color) + _c(_trunc(r.msg, w - 36), Palette.fg_white))
+    if errors and ruleset.errors:
+        box.add_blank()
+        for e in ruleset.errors[:50]:
+            box.add(_c("   ! " + _trunc(e, w - 12), Palette.fg_yellow))
+    elif ruleset.errors:
+        box.add_blank()
+        box.add(_c(f"   {ruleset.skipped} rules skipped (unsupported keywords or syntax); use --errors to see why", Palette.fg_dark))
+    box.add_blank()
+    print(box.render())
+    print()
+
+
 class Spinner:
     frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
-    def __init__(self) -> None:
+
+    def __init__(self, label: str = "Monitoring system") -> None:
+        self.label = label
         self.enabled = sys.stdout.isatty()
         self.lock = threading.RLock()
         self.started = time.monotonic()
@@ -286,18 +356,21 @@ class Spinner:
             sys.stdout.write("\033[?25l")
             sys.stdout.flush()
 
-    def tick(self, procs: int, findings: int, frozen: int, sweep_in: float | None) -> None:
+    def tick(self, procs: int | None, findings: int, frozen: int, sweep_in: float | None, packets: int | None = None) -> None:
         if not self.enabled:
             return
         with self.lock:
             self.i = (self.i + 1) % len(self.frames)
             up = int(time.monotonic() - self.started)
             uptime = f"{up // 3600:02d}:{up % 3600 // 60:02d}:{up % 60:02d}"
-            parts = [_c(f"{procs} procs", Palette.fg_white), _c(f"{findings} findings", Palette.fg_orange if findings else Palette.fg_grey), _c(f"{frozen} frozen", Palette.fg_red if frozen else Palette.fg_grey)]
+            parts = [_c(f"{procs} procs", Palette.fg_white)] if procs is not None else []
+            if packets is not None:
+                parts.append(_c(f"{_human(packets)} pkts", Palette.fg_white))
+            parts += [_c(f"{findings} findings", Palette.fg_orange if findings else Palette.fg_grey), _c(f"{frozen} frozen", Palette.fg_red if frozen else Palette.fg_grey)]
             if sweep_in is not None:
                 parts.append(_c(f"sweep in {int(sweep_in)}s", Palette.fg_grey))
             parts.append(_c(f"up {uptime}", Palette.fg_dark))
-            line = _c("[", Palette.fg_dark) + _c("*", Palette.accent, Palette.bold) + _c("]", Palette.fg_dark) + " " + _c("Monitoring system", Palette.fg_white, Palette.bold) + "  " + _c(self.frames[self.i], Palette.accent, Palette.bold) + "  " + _c(" · ", Palette.fg_dark).join(parts)
+            line = _c("[", Palette.fg_dark) + _c("*", Palette.accent, Palette.bold) + _c("]", Palette.fg_dark) + " " + _c(self.label, Palette.fg_white, Palette.bold) + "  " + _c(self.frames[self.i], Palette.accent, Palette.bold) + "  " + _c(" · ", Palette.fg_dark).join(parts)
             sys.stdout.write("\r\033[K   " + line)
             sys.stdout.flush()
             self.shown = True
@@ -317,6 +390,7 @@ class Spinner:
             sys.stdout.write("\033[?25h")
             sys.stdout.flush()
 
+
 def print_error(msg: str) -> None:
     w = _width()
     box = Box(w, Palette.fg_red).title(_c("ERROR", Palette.fg_red, Palette.bold), "")
@@ -325,6 +399,7 @@ def print_error(msg: str) -> None:
             box.add(_c("  " + wrapped, Palette.fg_red))
     sys.stderr.write(box.render() + "\n")
     sys.stderr.flush()
+
 
 def print_refused(reasons: list[str]) -> None:
     w = _width()
