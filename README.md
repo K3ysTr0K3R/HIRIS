@@ -294,11 +294,6 @@ journalctl -u hiris -f
 
 Run it in alert-only mode for a few days first and check what it would have frozen. Some web apps legitimately run shell commands.
 
-## 🙏 Credits
-
-Built by:
-- [K3ysTr0K3R](https://github.com/K3ysTr0K3R)
-
 ## ⚠️ Disclaimer
 
-HIRIS freezes and can kill processes and changes firewall rules on the machine it runs on. A heuristic can misfire and stop something legitimate. Test it in alert-only mode first and use it at your own risk. The author is not responsible for any damage caused by this tool.
+HIRIS freezes and can kill processes and changes firewall rules on the machine it runs on. A heuristic can misfire and stop something legitimate. Test it in alert-only mode first and use it at your own risk. I am not responsible for any damage caused by this tool.
