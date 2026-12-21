@@ -3,6 +3,7 @@ import time
 import logging
 
 from ..config import Config
+from ..mitre import tag
 from ..models import Finding, Process
 from collections.abc import Callable, Mapping
 
@@ -35,5 +36,5 @@ def run_all(procs: Mapping[int, Process], cfg: Config) -> list[Finding]:
             continue
         elapsed = time.perf_counter() - start
         log.info("detector finished", extra={"detector": name, "findings": len(result), "seconds": round(elapsed, 3)})
-        findings.extend(result)
+        findings.extend(tag(f) for f in result)
     return findings
