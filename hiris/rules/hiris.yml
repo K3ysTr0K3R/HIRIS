@@ -6,13 +6,13 @@ settings:
   never_drop: []
 
 detectors:
-  port_scan: { enabled: true, ports: 15, window: 10, action: drop, severity: high }
-  host_sweep: { enabled: true, hosts: 10, window: 10, action: alert, severity: medium }
-  stealth_scan: { enabled: true, action: drop, severity: high }
-  syn_flood: { enabled: true, rate: 300, window: 5, action: drop, severity: high }
-  icmp_flood: { enabled: true, rate: 100, window: 5, action: alert, severity: medium }
-  arp_spoof: { enabled: true, action: alert, severity: high }
-  rogue_dhcp: { enabled: true, servers: [], action: alert, severity: high }
+  port_scan: { enabled: true, ports: 15, window: 10, action: drop, severity: high, techniques: [T1046] }
+  host_sweep: { enabled: true, hosts: 10, window: 10, action: alert, severity: medium, techniques: [T1046] }
+  stealth_scan: { enabled: true, action: drop, severity: high, techniques: [T1046] }
+  syn_flood: { enabled: true, rate: 300, window: 5, action: drop, severity: high, techniques: [T1498] }
+  icmp_flood: { enabled: true, rate: 100, window: 5, action: alert, severity: medium, techniques: [T1498] }
+  arp_spoof: { enabled: true, action: alert, severity: high, techniques: [T1557.002] }
+  rogue_dhcp: { enabled: true, servers: [], action: alert, severity: high, techniques: [T1557] }
 
 rules:
   - { id: 1000101, name: "SSH connection attempt", proto: tcp, dst_port: 22, flags: S, severity: low }
@@ -28,10 +28,10 @@ rules:
   - { id: 1000111, name: "MSSQL connection attempt", proto: tcp, dst_port: 1433, flags: S, severity: medium }
   - { id: 1000112, name: "Redis connection attempt", proto: tcp, dst_port: 6379, flags: S, severity: medium }
   - { id: 1000113, name: "MongoDB connection attempt", proto: tcp, dst_port: 27017, flags: S, severity: medium }
-  - { id: 1000114, name: "Docker API connection attempt", proto: tcp, dst_port: [2375, 2376], flags: S, severity: high }
+  - { id: 1000114, name: "Docker API connection attempt", proto: tcp, dst_port: [2375, 2376], flags: S, severity: high, techniques: [T1610, T1190] }
   - { id: 1000115, name: "Elasticsearch connection attempt", proto: tcp, dst_port: 9200, flags: S, severity: medium }
   - { id: 1000116, name: "Memcached connection attempt", proto: tcp, dst_port: 11211, flags: S, severity: medium }
-  - { id: 1000117, name: "Kubernetes API connection attempt", proto: tcp, dst_port: [6443, 10250], flags: S, severity: high }
+  - { id: 1000117, name: "Kubernetes API connection attempt", proto: tcp, dst_port: [6443, 10250], flags: S, severity: high, techniques: [T1613] }
   - { id: 1000118, name: "LDAP connection attempt", proto: tcp, dst_port: [389, 636], flags: S, severity: medium }
   - { id: 1000119, name: "NFS / RPC connection attempt", proto: tcp, dst_port: [111, 2049], flags: S, severity: medium }
   - { id: 1000120, name: "SNMP request", proto: udp, dst_port: 161, severity: medium }
@@ -54,10 +54,10 @@ rules:
   - { id: 1000137, name: "IPMI request", proto: udp, dst_port: 623, severity: high }
   - { id: 1000138, name: "NetBIOS name query", proto: udp, dst_port: 137, severity: low }
   - { id: 1000139, name: "SIP request", proto: udp, dst_port: [5060, 5061], severity: low }
-  - { id: 1000140, name: "Java Debug Wire Protocol connection attempt", proto: tcp, dst_port: [5005, 8000], content: "JDWP-Handshake", action: drop, severity: critical }
+  - { id: 1000140, name: "Java Debug Wire Protocol connection attempt", proto: tcp, dst_port: [5005, 8000], content: "JDWP-Handshake", action: drop, severity: critical, techniques: [T1210] }
 
-  - { id: 1000201, name: "Log4Shell JNDI lookup", proto: tcp, content: "${jndi:", nocase: true, action: drop, severity: critical }
-  - { id: 1000202, name: "Log4Shell obfuscated lookup", proto: tcp, regex: '\$\{(\$\{[^}]*\}|[a-z:-])*j(\$\{[^}]*\}|[a-z:-])*n(\$\{[^}]*\}|[a-z:-])*d(\$\{[^}]*\}|[a-z:-])*i', nocase: true, action: drop, severity: critical }
+  - { id: 1000201, name: "Log4Shell JNDI lookup", proto: tcp, content: "${jndi:", nocase: true, action: drop, severity: critical, techniques: [T1190] }
+  - { id: 1000202, name: "Log4Shell obfuscated lookup", proto: tcp, regex: '\$\{(\$\{[^}]*\}|[a-z:-])*j(\$\{[^}]*\}|[a-z:-])*n(\$\{[^}]*\}|[a-z:-])*d(\$\{[^}]*\}|[a-z:-])*i', nocase: true, action: drop, severity: critical, techniques: [T1190] }
   - { id: 1000203, name: "Shellshock function definition", proto: tcp, content: "() {", regex: '\(\)\s*\{[^}]*;\s*\}\s*;', action: drop, severity: critical }
   - { id: 1000204, name: "Bash /dev/tcp reverse shell", proto: tcp, content: "/dev/tcp/", action: drop, severity: critical }
   - { id: 1000205, name: "Netcat reverse shell command", proto: tcp, regex: '\b(nc|ncat|netcat)(\.\w+)?\s+(-\w+\s+)*-[a-z]*[ec]\s*/bin/(ba)?sh', nocase: true, action: drop, severity: critical }
