@@ -14,7 +14,7 @@ from .config import Config
 from .journal import Journal
 from .models import ResponsePlan
 from .freezer import freeze_pid, thaw_entry
-from .guard import is_blockable, preflight, safe_plan_filter
+from .guard import is_blockable, is_protected_comm, own_pid_chain, preflight, safe_plan_filter
 
 log = logging.getLogger(__name__)
 
@@ -58,10 +58,10 @@ def _chain_exists(name: str) -> bool:
 
 def _ensure_chain(actions: list[dict], journal: Journal) -> None:
     if not _chain_exists(hiris_chain):
-        _run(["iptables", "-N", hiris_chain], actions=actions, journal=journal)
+        _run(["iptables", "-N", hiris_chain], actions=actions, journal=journal, reversible=["iptables", "-X", hiris_chain])
     for parent in ("INPUT", "OUTPUT"):
         if not _iptables_present([parent, "-j", hiris_chain]):
-            _run(["iptables", "-I", parent, "1", "-j", hiris_chain], actions=actions, journal=journal)
+            _run(["iptables", "-I", parent, "1", "-j", hiris_chain], actions=actions, journal=journal, reversible=["iptables", "-D", parent, "-j", hiris_chain])
 
 
 def _isolate_ip(ip: str, actions: list[dict], journal: Journal) -> None:
@@ -145,7 +145,14 @@ def _kill_tty(tty: str, procs: dict, actions: list[dict], journal: Journal) -> N
         actions.append(entry)
         journal.append(entry)
         return
+    own_pids = own_pid_chain(procs)
     for pid in targets:
+        proc = procs.get(pid)
+        if pid in own_pids or (proc is not None and is_protected_comm(proc.comm)):
+            entry = {"type": "kill_tty", "tty": tty, "pid": pid, "skipped": True, "reason": "protected process"}
+            actions.append(entry)
+            journal.append(entry)
+            continue
         try:
             os.kill(pid, signal.SIGKILL)
             entry = {"type": "kill_tty", "tty": tty, "pid": pid, "signal": "SIGKILL", "executed": True}
