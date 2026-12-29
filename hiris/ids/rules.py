@@ -136,6 +136,7 @@ class Rule:
     freeze: bool = False
     rev: int = 1
     classtype: str = ""
+    techniques: tuple[str, ...] = ()
     origin: str = ""
     anchor: tuple[bytes, bool, str] | None = None
 
@@ -513,7 +514,7 @@ def parse_native(entry: dict, variables: dict[str, str], origin: str = "") -> Ru
     direction = str(entry.get("direction", "inbound")).lower()
     if direction not in ("inbound", "outbound", "any"):
         raise RuleError(f"bad direction {direction}")
-    rule = Rule(sid=sid, msg=name, action=action, severity=sev, proto=proto_map[proto], src=parse_addrs(entry.get("src", "any"), variables), sport=parse_ports(entry.get("src_port"), variables), dst=parse_addrs(entry.get("dst", "any"), variables), dport=parse_ports(entry.get("dst_port"), variables), direction=direction, cooldown=float(entry.get("cooldown", 60)), freeze=bool(entry.get("freeze", False)), classtype=str(entry.get("class", "")), origin=origin)
+    rule = Rule(sid=sid, msg=name, action=action, severity=sev, proto=proto_map[proto], src=parse_addrs(entry.get("src", "any"), variables), sport=parse_ports(entry.get("src_port"), variables), dst=parse_addrs(entry.get("dst", "any"), variables), dport=parse_ports(entry.get("dst_port"), variables), direction=direction, cooldown=float(entry.get("cooldown", 60)), freeze=bool(entry.get("freeze", False)), classtype=str(entry.get("class", "")), techniques=tuple(str(t) for t in (entry.get("techniques") or [])), origin=origin)
     nocase = bool(entry.get("nocase", False))
     contents = entry.get("content", [])
     for item in [contents] if isinstance(contents, str) else contents:

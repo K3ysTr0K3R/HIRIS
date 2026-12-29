@@ -56,10 +56,11 @@ class Finding:
     pids: tuple[int, ...] = ()
     ttys: tuple[str, ...] = ()
     remotes: tuple[str, ...] = ()
+    techniques: tuple[str, ...] = ()
     evidence: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        return {"id": self.id, "severity": self.severity.value, "title": self.title, "detail": self.detail, "pids": list(self.pids), "ttys": list(self.ttys), "remotes": list(self.remotes), "evidence": self.evidence}
+        return {"id": self.id, "severity": self.severity.value, "title": self.title, "detail": self.detail, "pids": list(self.pids), "ttys": list(self.ttys), "remotes": list(self.remotes), "techniques": list(self.techniques), "evidence": self.evidence}
 
 
 @dataclass(frozen=True, slots=True)
